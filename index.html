@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bulk WhatsApp Sender – Campaigns from WhatsApp Web</title>
+<meta name="description" content="Chrome extension to send messages and files to your own customer lists through WhatsApp Web, with reports.">
+<style>
+:root{--g:#0e6b4d;--bg:#f5f6f2;--t:#1b2621}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,sans-serif;color:var(--t);background:var(--bg)}
+.w{max-width:880px;margin:0 auto;padding:0 18px}
+header.h{background:var(--g);color:#fff;padding:56px 0 48px;text-align:center}
+h1{font-size:2.1rem;margin:0 0 10px}h2{margin:36px 0 12px}
+.btn{display:inline-block;background:#fff;color:var(--g);padding:13px 28px;border-radius:10px;font-weight:700;text-decoration:none;margin-top:14px}
+button.btn{border:0;font:inherit;font-weight:700;cursor:pointer;background:var(--g);color:#fff;width:100%}
+button.btn:disabled{opacity:.6}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.c{background:#fff;border:1px solid #d9ded8;border-radius:12px;padding:16px}.c h3{margin:0 0 6px;font-size:1.02rem}
+.price{background:#fff;border:2px solid var(--g);border-radius:14px;padding:26px;margin:14px auto;max-width:460px}
+.price b{font-size:2.4rem;display:block;text-align:center}.price p.s{text-align:center;margin:0 0 12px}
+label{display:block;font-weight:600;margin:10px 0 4px}
+input{width:100%;font:inherit;padding:10px;border:1px solid #c5ccc6;border-radius:8px}
+#err{color:#b3261e;font-size:.9rem;min-height:1.2em;margin:8px 0 0}
+ol{padding-left:20px}details{background:#fff;border:1px solid #d9ded8;border-radius:10px;padding:10px 14px;margin-bottom:8px}
+summary{cursor:pointer;font-weight:600}footer{padding:30px 0;color:#5d6b64;font-size:.88rem;text-align:center}
+</style></head><body>
+<header class="h"><div class="w">
+  <h1>Send WhatsApp campaigns in minutes</h1>
+  <p>A Chrome extension that works through your own WhatsApp Web. Upload a number list, add your message and file, and track every result.</p>
+  <a class="btn" href="#buy">Get the extension</a>
+</div></header>
+<main class="w">
+  <h2>What you get</h2>
+  <div class="grid">
+    <div class="c"><h3>Number lists</h3>Paste numbers or upload .txt / .csv. Duplicates and invalid numbers are cleaned automatically.</div>
+    <div class="c"><h3>Text, photos, documents</h3>Send a message with an optional image or file, with a random wait between messages.</div>
+    <div class="c"><h3>Reports</h3>See sent and error lists per campaign, download them as CSV, and re-queue errors.</div>
+    <div class="c"><h3>Safe pausing</h3>Stops if the wrong number is logged in, a send can’t be confirmed, or errors repeat.</div>
+  </div>
+
+  <h2>How it works</h2>
+  <ol>
+    <li>Enter your name, company and email, then pay securely with Razorpay.</li>
+    <li>You are taken to the download page. Download and install the extension (2 minutes).</li>
+    <li>On the download page, click “Generate activation key”. We email the key to the address you paid with.</li>
+    <li>Open the extension, enter your email and key, and start your first campaign.</li>
+  </ol>
+
+  <h2 id="buy">Buy now</h2>
+  <div class="price"><b>₹999</b><p class="s">Single plan · One-time payment · 1 computer · updates included</p>
+    <label for="name">Full name</label><input id="name" autocomplete="name">
+    <label for="email">Email (only this email can use the software)</label><input id="email" type="email" autocomplete="email">
+    <label for="company">Company name</label><input id="company" autocomplete="organization">
+    <p id="err"></p>
+    <button class="btn" id="pay">Pay with Razorpay</button>
+  </div>
+
+  <h2>FAQ</h2>
+  <details><summary>Will my number be banned?</summary>WhatsApp can restrict accounts that send unwanted bulk messages. Message only people who expect to hear from you, keep waits at 10 seconds or more, and test with a few numbers first.</details>
+  <details><summary>Does it need WhatsApp Business API?</summary>No. It uses your normal WhatsApp Web login in Chrome.</details>
+  <details><summary>I didn’t get the key email.</summary>Check spam, wait a minute and click “Generate activation key” again on the download page. If it still fails, write to support@yourdomain.com with your payment email.</details>
+  <details><summary>Can I use it on another computer?</summary>A license works on one computer. Contact us to move it.</details>
+</main>
+<footer>© Your Business Name · support@yourdomain.com · Not affiliated with WhatsApp or Meta.</footer>
+
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+/* Paste the createOrder URL printed by `firebase deploy` */
+const CREATE_ORDER_URL = "https://REPLACE-WITH-YOUR-createOrder-URL";
+const $ = id => document.getElementById(id);
+$("pay").onclick = async () => {
+  const d = { name: $("name").value.trim(), company: $("company").value.trim(), email: $("email").value.trim() };
+  $("err").textContent = "";
+  if (d.name.length < 2 || d.company.length < 2 || !/^\S+@\S+\.\S+$/.test(d.email))
+    { $("err").textContent = "Please enter your name, company name and a valid email."; return; }
+  $("pay").disabled = true;
+  try {
+    const r = await fetch(CREATE_ORDER_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) });
+    const o = await r.json(); if (!r.ok) throw new Error(o.error || "Error");
+    new Razorpay({
+      key: o.keyId, amount: o.amount, currency: "INR", order_id: o.orderId,
+      name: "Bulk WhatsApp Sender", description: "License",
+      prefill: { name: d.name, email: d.email },
+      handler: () => { location.href = "download/?paid=1&email=" + encodeURIComponent(d.email); },
+      modal: { ondismiss: () => { $("pay").disabled = false; } }
+    }).open();
+  } catch (e) { $("err").textContent = e.message || "Something went wrong. Try again."; $("pay").disabled = false; }
+};
+</script></body></html>
