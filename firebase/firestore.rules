@@ -1,7 +1,0 @@
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{db}/documents {
-    // Nobody can read or write from a browser. Only the Cloud Functions (admin) touch the data.
-    match /{document=**} { allow read, write: if false; }
-  }
-}
