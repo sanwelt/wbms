@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Licence Admin</title>
+<style>
+body{font:14px/1.45 system-ui,sans-serif;margin:0;padding:16px;color:#1b2621;background:#f5f6f2}
+.wrap{max-width:1100px;margin:0 auto}h1{font-size:1.4rem;margin:0}h2{font-size:1.05rem;margin:0 0 10px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.card{background:#fff;border:1px solid #d9ded8;border-radius:10px;padding:14px;margin-bottom:14px}
+input{font:inherit;padding:7px;border:1px solid #c5ccc6;border-radius:8px;box-sizing:border-box}
+button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid #b8c1ba;background:#fff;cursor:pointer}
+button.p{background:#0e6b4d;color:#fff;border-color:#0e6b4d}button.sm{padding:2px 8px;font-size:.82rem}button.d{color:#b3261e}button:disabled{opacity:.5}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.hint{color:#5d6b64;font-size:.85rem}.bad{color:#b3261e}.ok{color:#0e6b4d}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:820px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e3e7e2;vertical-align:top}th{font-size:.8rem;color:#5d6b64}
+.badge{display:inline-block;padding:1px 9px;border-radius:99px;font-size:.8rem;background:#e8ece7}.badge.active{background:#d8f0e4;color:#0e6b4d}.badge.suspended{background:#fff0c9;color:#8a5a00}.badge.revoked{background:#f9d9d6;color:#b3261e}
+.key{font-family:ui-monospace,monospace;cursor:pointer}[hidden]{display:none!important}
+</style></head><body><div class="wrap">
+<section id="login" style="max-width:380px;margin:60px auto" hidden><div class="card"><h2>Admin login</h2>
+  <p><input id="lEmail" type="email" placeholder="Admin email" style="width:100%"></p><p><input id="lPass" type="password" placeholder="Password" style="width:100%"></p>
+  <button class="p" id="lGo">Log in</button> <span id="lMsg" class="bad"></span></div></section>
+<section id="main" hidden>
+<header><h1>Licence Admin</h1><div class="row"><span class="hint" id="who"></span><button id="refresh">Refresh</button><button id="csv">Export CSV</button><button id="out">Logout</button></div></header>
+<div class="card"><h2>Create a key for an email</h2>
+  <div class="row"><input id="nEmail" type="email" placeholder="Customer email" style="min-width:260px"><button class="p" id="nAdd">Create key</button></div><p id="nMsg"></p></div>
+<div class="card"><div class="row" style="justify-content:space-between"><h2>Customers <span class="hint" id="count"></span></h2><input id="q" placeholder="Search email or key" style="min-width:260px"></div>
+<div class="scroll"><table><thead><tr><th>Email</th><th>Activation key</th><th>Status</th><th>Created</th><th>Activated on a computer</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+</section></div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, getDocs, doc, setDoc, updateDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+// ===== EDIT: same values as the download page =====
+const firebaseConfig = { apiKey: "YOUR_FIREBASE_WEB_API_KEY", authDomain: "YOUR_PROJECT_ID.firebaseapp.com", projectId: "YOUR_PROJECT_ID" };
+const auth = getAuth(initializeApp(firebaseConfig)), db = getFirestore(auth.app);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const dt = t => t && t.toDate ? t.toDate().toLocaleString() : "—";
+const CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const genKey = () => { const r = new Uint32Array(20); crypto.getRandomValues(r); const c = Array.from(r, x => CHARS[x % 32]); return [0, 4, 8, 12, 16].map(i => c.slice(i, i + 4).join("")).join("-"); };
+let rows = [];
+onAuthStateChanged(auth, u => {
+  if (!u) { $("login").hidden = false; $("main").hidden = true; return; }
+  $("login").hidden = true; $("main").hidden = false; $("who").textContent = u.email; load();
+});
+$("lGo").onclick = async () => { $("lMsg").textContent = ""; try { await signInWithEmailAndPassword(auth, $("lEmail").value.trim(), $("lPass").value); } catch (e) { $("lMsg").textContent = "Login failed."; } };
+$("out").onclick = () => signOut(auth); $("refresh").onclick = load; $("q").oninput = render;
+async function load() {
+  try { rows = (await getDocs(collection(db, "customers"))).docs.map(d => d.data()).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)); render(); }
+  catch (e) { alert("Cannot read customers. This login is not the admin email set in the database rules."); signOut(auth); }
+}
+function render() {
+  const q = $("q").value.trim().toLowerCase(), list = rows.filter(r => !q || (r.email + " " + r.key).toLowerCase().includes(q));
+  $("count").textContent = "(" + list.length + ")";
+  $("rows").innerHTML = list.map(r => {
+    const e = esc(r.email), tog = r.status === "active" ? `<button class="sm" data-a="suspended" data-e="${e}">Suspend</button> <button class="sm d" data-a="revoked" data-e="${e}">Revoke</button>` : `<button class="sm p" data-a="active" data-e="${e}">Activate</button>`;
+    return `<tr><td>${e}</td><td class="key" data-copy="${esc(r.key)}" title="Click to copy">${esc(r.key)}</td><td><span class="badge ${r.status}">${r.status}</span></td><td>${dt(r.createdAt)}</td>
+    <td>${r.deviceId ? dt(r.activatedAt) : '<span class="hint">not used yet</span>'}</td>
+    <td>${tog} <button class="sm" data-a="reset" data-e="${e}" ${r.deviceId ? "" : "disabled"}>Reset computer</button> <button class="sm d" data-a="delete" data-e="${e}">Delete</button></td></tr>`;
+  }).join("") || '<tr><td colspan="6" class="hint">No customers yet.</td></tr>';
+}
+$("rows").onclick = async ev => {
+  const t = ev.target;
+  if (t.dataset.copy) { navigator.clipboard.writeText(t.dataset.copy); t.style.background = "#d8f0e4"; return; }
+  const a = t.dataset.a, e = t.dataset.e; if (!a) return;
+  if (["revoked", "reset", "delete"].includes(a) && !confirm(a + " " + e + "?")) return;
+  try {
+    const ref = doc(db, "customers", e);
+    if (a === "delete") await deleteDoc(ref); else if (a === "reset") await updateDoc(ref, { deviceId: null, activatedAt: null }); else await updateDoc(ref, { status: a });
+    load();
+  } catch (err) { alert(err.message); }
+};
+$("nAdd").onclick = async () => {
+  const email = $("nEmail").value.trim().toLowerCase(); $("nMsg").textContent = "";
+  if (!/^[^@\/\s]+@[^@\/\s]+\.[^@\/\s]+$/.test(email)) { $("nMsg").innerHTML = '<span class="bad">Enter a valid email.</span>'; return; }
+  if (rows.some(r => r.email === email)) { $("nMsg").innerHTML = '<span class="bad">That email already has a key.</span>'; return; }
+  try { const key = genKey(); await setDoc(doc(db, "customers", email), { email, key, status: "active", createdAt: serverTimestamp(), deviceId: null, activatedAt: null });
+    $("nMsg").innerHTML = `<span class="ok">Created:</span> <b class="key" data-copy="${key}">${key}</b>`; $("nEmail").value = ""; load(); }
+  catch (err) { $("nMsg").innerHTML = '<span class="bad">' + esc(err.message) + "</span>"; }
+};
+$("nMsg").onclick = ev => { if (ev.target.dataset.copy) navigator.clipboard.writeText(ev.target.dataset.copy); };
+$("csv").onclick = () => {
+  const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+  const body = rows.map(r => [r.email, r.key, r.status, dt(r.createdAt), dt(r.activatedAt)].map(q).join(","));
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + [["Email", "Key", "Status", "Created", "Activated"].map(q).join(","), ...body].join("\r\n")], { type: "text/csv" })); a.download = "customers.csv"; a.click();
+};
+</script></body></html>

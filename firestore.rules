@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // >>> CHANGE THIS to the email of the admin login you create in Firebase Authentication <<<
+    function isAdmin() { return request.auth != null && request.auth.token.email == 'YOUR_ADMIN_EMAIL@gmail.com'; }
+
+    match /customers/{email} {
+      // Download page and extension look up ONE email at a time. Listing everyone is admin-only.
+      allow get: if true;
+      allow list: if isAdmin();
+
+      // The download page may create a record once per email: key format enforced, no other fields allowed.
+      allow create: if email.size() <= 200
+        && email == email.lower()
+        && email.matches('^[^@/ ]+@[^@/ ]+[.][^@/ ]+$')
+        && request.resource.data.keys().hasOnly(['email', 'key', 'status', 'createdAt', 'deviceId', 'activatedAt'])
+        && request.resource.data.email == email
+        && request.resource.data.key.matches('^[A-Z0-9]{4}(-[A-Z0-9]{4}){4}$')
+        && request.resource.data.status == 'active'
+        && request.resource.data.deviceId == null
+        && request.resource.data.activatedAt == null
+        && request.resource.data.createdAt == request.time;
+
+      // The extension may lock an UNUSED active key to a computer (deviceId + activatedAt only). Admin can change anything.
+      allow update: if isAdmin() || (
+        resource.data.status == 'active'
+        && resource.data.deviceId == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deviceId', 'activatedAt'])
+        && request.resource.data.deviceId is string
+        && request.resource.data.deviceId.size() > 0
+        && request.resource.data.deviceId.size() <= 100);
+
+      allow delete: if isAdmin();
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}
