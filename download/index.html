@@ -59,6 +59,15 @@ function genKey() {
 }
 function show(key) { $("key").textContent = key; $("keybox").style.display = "block"; $("copy").textContent = "Copy key"; }
 
+function explain(err) {
+  const c = err && err.code || "";
+  if (/YOUR_/.test(firebaseConfig.projectId + firebaseConfig.apiKey)) return "This page is not set up yet: replace YOUR_PROJECT_ID and YOUR_FIREBASE_WEB_API_KEY in this file with your Firebase details.";
+  if (c === "permission-denied") return "Database rules are blocking this. In Firebase > Firestore Database > Rules, paste firestore.rules and click Publish.";
+  if (c === "not-found") return "Firestore database not found. In Firebase console create it: Build > Firestore Database > Create database.";
+  if (c === "unavailable" || /offline/i.test(err.message || "")) return "Cannot connect to your Firebase project. Check the projectId/apiKey in this file, that Firestore Database is created, and your internet. (" + c + ")";
+  if (/api.key/i.test(err.message || "")) return "The Firebase API key in this file is not valid. Copy it again from Project settings > Your apps.";
+  return "Something went wrong (" + (c || err.message) + "). Open the browser console (F12) for details.";
+}
 $("f").addEventListener("submit", async e => {
   e.preventDefault(); $("keybox").style.display = "none";
   const email = $("email").value.trim().toLowerCase();
@@ -76,7 +85,7 @@ $("f").addEventListener("submit", async e => {
     if (!d) throw new Error("Could not save your key. Please try again.");
     if (d.status !== "active") return msg("This licence is not active. Please contact support.", true);
     show(d.key); msg("Your activation key is ready. Copy it and use it in the extension.");
-  } catch (err) { msg("Could not reach the server. Check your internet and try again.", true); console.error(err); }
+  } catch (err) { msg(explain(err), true); console.error(err); }
   $("go").disabled = false;
 });
 
