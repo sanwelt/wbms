@@ -41,8 +41,17 @@ li{margin:4px 0}:focus-visible{outline:3px solid #f0b429;outline-offset:2px}
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // ===== EDIT THESE (Firebase console > Project settings > Your apps > Web app) =====
-const firebaseConfig = { apiKey: "YOUR_FIREBASE_WEB_API_KEY", authDomain: "YOUR_PROJECT_ID.firebaseapp.com", projectId: "YOUR_PROJECT_ID" };
-const SUPPORT_EMAIL = "support@example.com";
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyAyOktnagoJTrrXQJzZdhikx4gXwUtbg5A",
+  authDomain: "wbms-743a7.firebaseapp.com",
+  projectId: "wbms-743a7",
+  storageBucket: "wbms-743a7.firebasestorage.app",
+  messagingSenderId: "580422558199",
+  appId: "1:580422558199:web:71b1ea86309ec6d694cef2",
+  measurementId: "G-M5S2QDDYCZ"
+};
+const SUPPORT_EMAIL = "sanweltsystems@gmail.com";
 const ZIP_URL = "whatsapp-assistant-extension.zip";   // put the zip next to this page, or use a full URL
 // ===================================================================================
 const db = getFirestore(initializeApp(firebaseConfig));
