@@ -11,8 +11,7 @@ const { FieldValue } = admin.firestore;
 const CFG = {
   REGION: "asia-south1",
   PRODUCT: "Bulk WhatsApp Sender",
-  PRICE_PAISE: 99900,                                   // Rs 999 single plan = 99900 paise
-  RAZORPAY_KEY_ID: "rzp_test_REPLACE",                  // public key id (test first, live later)
+  PRICE_PAISE: 199900,                                  // Rs 1999 single plan = 199900 paise (payments of this amount create a license)
   DOWNLOAD_URL: "https://YOURNAME.github.io/YOURREPO/download/",
   SMTP_HOST: "smtp.gmail.com", SMTP_PORT: 465,          // Gmail; any SMTP service works
   FROM_NAME: "Your Business Name",
@@ -20,40 +19,19 @@ const CFG = {
 };
 /* ============================================== */
 
-const KEY_SECRET = defineSecret("RAZORPAY_KEY_SECRET");
 const WEBHOOK_SECRET = defineSecret("RAZORPAY_WEBHOOK_SECRET");
 const SMTP_USER = defineSecret("SMTP_USER");
 const SMTP_PASS = defineSecret("SMTP_PASS");
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const cleanEmail = e => { e = String(e || "").trim().toLowerCase(); return /^\S+@\S+\.\S+$/.test(e) && e.length <= 120 ? e : ""; };
+const pick = (o, keys) => { for (const k of keys) if (o && o[k]) return String(o[k]).slice(0, 100); return ""; };
 const newKey = () => crypto.randomBytes(8).toString("hex").toUpperCase().match(/.{4}/g).join("-");
 const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const mailer = () => nodemailer.createTransport({ host: CFG.SMTP_HOST, port: CFG.SMTP_PORT, secure: true,
   auth: { user: SMTP_USER.value(), pass: SMTP_PASS.value() } });
 
-/* 1. Sales page: customer form (name, company, email) is saved in Firebase, then a Razorpay order is created. */
-exports.createOrder = onRequest({ region: CFG.REGION, cors: true, secrets: [KEY_SECRET] }, async (req, res) => {
-  if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
-  const b = req.body || {};
-  const name = String(b.name || "").trim().slice(0, 80);
-  const company = String(b.company || "").trim().slice(0, 100);
-  const email = cleanEmail(b.email);
-  if (name.length < 2 || company.length < 2 || !email)
-    return res.status(400).json({ error: "Please enter your name, company name and a valid email." });
-  const r = await fetch("https://api.razorpay.com/v1/orders", {
-    method: "POST",
-    headers: { "Content-Type": "application/json",
-      Authorization: "Basic " + Buffer.from(CFG.RAZORPAY_KEY_ID + ":" + KEY_SECRET.value()).toString("base64") },
-    body: JSON.stringify({ amount: CFG.PRICE_PAISE, currency: "INR", notes: { product: CFG.PRODUCT, name, company, email } })
-  });
-  const o = await r.json();
-  if (!r.ok) return res.status(502).json({ error: "Could not start the payment. Try again." });
-  await db.collection("orders").doc(o.id).set({ name, company, email, amount: o.amount, status: "created", createdAt: FieldValue.serverTimestamp() });
-  res.json({ orderId: o.id, amount: o.amount, keyId: CFG.RAZORPAY_KEY_ID });
-});
-
-/* 2. Razorpay confirms payment -> order marked paid, license created for that email, welcome email sent. */
+/* 1. Razorpay confirms a payment on your payment page -> license created for the payer's email, welcome email sent. */
 exports.razorpayWebhook = onRequest({ region: CFG.REGION, secrets: [WEBHOOK_SECRET, SMTP_USER, SMTP_PASS] }, async (req, res) => {
   const sig = req.get("x-razorpay-signature") || "";
   const good = crypto.createHmac("sha256", WEBHOOK_SECRET.value()).update(req.rawBody).digest("hex");
@@ -62,8 +40,8 @@ exports.razorpayWebhook = onRequest({ region: CFG.REGION, secrets: [WEBHOOK_SECR
   if (req.body.event !== "payment.captured") return res.send("ignored");
 
   const p = req.body.payload.payment.entity, n = p.notes || {};
-  if (n.product !== CFG.PRODUCT) return res.send("not our product");
-  const email = cleanEmail(n.email || p.email);
+  if (p.amount !== CFG.PRICE_PAISE || p.currency !== "INR") return res.send("not our product");
+  const email = cleanEmail(p.email || n.email);
   if (!email) return res.send("no email");
 
   const payRef = db.collection("payments").doc(p.id), ref = db.collection("licenses").doc(email);
@@ -72,17 +50,17 @@ exports.razorpayWebhook = onRequest({ region: CFG.REGION, secrets: [WEBHOOK_SECR
     if (ps.exists) return;                                              // Razorpay retry
     t.set(payRef, { email });
     if (!ls.exists)                                                     // same email paying twice keeps one license
-      t.set(ref, { email, name: n.name || "", company: n.company || "", phone: p.contact || "", status: "active",
+      t.set(ref, { email, name: pick(n, ["name", "full_name", "customer_name"]), company: pick(n, ["company", "company_name", "business_name"]),
+        notes: n, phone: p.contact || "", status: "active",
         devices: [], maxDevices: CFG.MAX_DEVICES, paymentId: p.id, amount: p.amount,
         emailed: false, createdAt: FieldValue.serverTimestamp() });
-    if (p.order_id) t.set(db.collection("orders").doc(p.order_id), { status: "paid", paymentId: p.id, paidAt: FieldValue.serverTimestamp() }, { merge: true });
   });
 
   const lic = (await ref.get()).data();
   if (!lic.emailed) {
     await mailer().sendMail({
       from: `"${CFG.FROM_NAME}" <${SMTP_USER.value()}>`, to: email, subject: `Welcome to ${CFG.PRODUCT}`,
-      html: `<p>Hi ${esc(lic.name)},</p><p>Thank you for your purchase.</p>
+      html: `<p>Hi ${esc(lic.name || "there")},</p><p>Thank you for your purchase.</p>
         <p><b>1.</b> Open the download page: <a href="${CFG.DOWNLOAD_URL}">${CFG.DOWNLOAD_URL}</a> and download the software.<br>
         <b>2.</b> Install it as shown on that page.<br>
         <b>3.</b> On the same page, enter <b>${esc(email)}</b> and click <b>Generate activation key</b>. The key is emailed to you.<br>
@@ -94,7 +72,7 @@ exports.razorpayWebhook = onRequest({ region: CFG.REGION, secrets: [WEBHOOK_SECR
   res.send("ok");
 });
 
-/* 3. Used by the download page (action "request") and by the software (actions "verify", "check") */
+/* 2. Used by the download page (action "request") and by the software (actions "verify", "check") */
 exports.license = onRequest({ region: CFG.REGION, cors: true, secrets: [SMTP_USER, SMTP_PASS] }, async (req, res) => {
   const b = req.body || {}, email = cleanEmail(b.email), deviceId = String(b.deviceId || "");
   if (!email || deviceId.length > 80) return res.status(400).json({ ok: false, valid: false, reason: "Enter a valid email." });
@@ -113,7 +91,7 @@ exports.license = onRequest({ region: CFG.REGION, cors: true, secrets: [SMTP_USE
     if (!out.ok) return res.json(out);
     await mailer().sendMail({
       from: `"${CFG.FROM_NAME}" <${SMTP_USER.value()}>`, to: email, subject: `Your ${CFG.PRODUCT} activation key`,
-      html: `<p>Hi ${esc(out.name)},</p><p>Your activation key:</p><p style="font:bold 24px monospace">${out.key}</p>
+      html: `<p>Hi ${esc(out.name || "there")},</p><p>Your activation key:</p><p style="font:bold 24px monospace">${out.key}</p>
         <p>Open the software, enter this email (<b>${esc(email)}</b>) and this key, then click Activate.<br>The key works on 1 computer and only with this email.</p>
         <p>If you did not ask for this, you can ignore this email.</p>`
     });
