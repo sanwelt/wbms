@@ -33,23 +33,21 @@ input{width:100%;font:inherit;padding:10px;border:1px solid #c5ccc6;border-radiu
   <p id="sentTxt"></p><div class="key" id="keyBox" hidden></div>
   <p>Next: open the software, enter the activation key and click <b>Verify</b>. Then you can start your first campaign.</p></div>
 
-<p class="m">Need help? sanweltsystems@gmail.com</p>
+<p class="m">Need help? support@yourdomain.com</p>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script>
 /* ===== 1. Firebase: console > Project settings > Your apps > Web app > Config ===== */
 const firebaseConfig = {
-  apiKey: "REPLACE", authDomain: "wbms-743a7.firebaseapp.com", projectId: "wbms-743a7", appId: "REPLACE"
+  apiKey: "AIzaSyAyOktnagoJTrrXQJzZdhikx4gXwUtbg5A", authDomain: "wbms-743a7.firebaseapp.com", projectId: "wbms-743a7", appId: "1:580422558199:web:71b1ea86309ec6d694cef2"
 };
-/* ===== 2. EmailJS (free): emailjs.com > Account (Public key), Email Services (Service ID), Email Templates (Template ID) ===== */
-const EMAILJS = { publicKey: "REPLACE", serviceId: "REPLACE", templateId: "REPLACE" };
+/* ===== 2. Google Apps Script web app URL (sends the email). Ends with /exec ===== */
+const MAIL_URL = "https://script.google.com/macros/s/AKfycbzaFH5PPogMR75ZCRVf2aPLurbBvVNK8s4EHr5GyWY0GASH3QeRoNOOytmRx6DDm8bO/exec";
 
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
-emailjs.init({ publicKey: EMAILJS.publicKey });
 const $ = id => document.getElementById(id);
 const hex = a => [...new Uint8Array(a)].map(x => x.toString(16).padStart(2, "0")).join("");
 const newKey = () => hex(crypto.getRandomValues(new Uint8Array(8))).toUpperCase().match(/.{4}/g).join("-");
@@ -70,11 +68,13 @@ $("gen").onclick = async () => {
       : "Could not save. Please try again.";
     $("gen").disabled = false; return;
   }
-     let sent = true, why = "";
-  try { await emailjs.send(EMAILJS.serviceId, EMAILJS.templateId, { to_email: email, activation_key: key }); }
-  catch (e) { sent = false; why = (e && (e.text || e.message)) || String(e); console.error("EmailJS error:", e); }
+  let sent = true, why = "";
+  try {
+    const r = await fetch(MAIL_URL, { method: "POST", body: JSON.stringify({ email, key }) });
+    const j = await r.json(); if (!j.ok) throw new Error(j.error || "mail failed");
+  } catch (e) { sent = false; why = (e && e.message) || String(e); console.error("Mail error:", e); }
   $("ask").hidden = true; $("thanks").hidden = false;
   if (sent) $("sentTxt").textContent = "Your activation key has been sent to " + email + ". Check your inbox and spam folder.";
-    else { $("sentTxt").textContent = "We could not email the key" + (why ? " (reason: " + why + ")" : "") + ". Here it is, please save it:"; $("keyBox").textContent = key; $("keyBox").hidden = false; }
+  else { $("sentTxt").textContent = "We could not email the key" + (why ? " (reason: " + why + ")" : "") + ". Here it is, please save it:"; $("keyBox").textContent = key; $("keyBox").hidden = false; }
 };
 </script></body></html>
