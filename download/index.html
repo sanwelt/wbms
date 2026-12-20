@@ -70,10 +70,11 @@ $("gen").onclick = async () => {
       : "Could not save. Please try again.";
     $("gen").disabled = false; return;
   }
-  let sent = true;
-  try { await emailjs.send(EMAILJS.serviceId, EMAILJS.templateId, { to_email: email, activation_key: key }); } catch (e) { sent = false; }
+     let sent = true, why = "";
+  try { await emailjs.send(EMAILJS.serviceId, EMAILJS.templateId, { to_email: email, activation_key: key }); }
+  catch (e) { sent = false; why = (e && (e.text || e.message)) || String(e); console.error("EmailJS error:", e); }
   $("ask").hidden = true; $("thanks").hidden = false;
   if (sent) $("sentTxt").textContent = "Your activation key has been sent to " + email + ". Check your inbox and spam folder.";
-  else { $("sentTxt").textContent = "We could not email the key, so here it is. Please save it:"; $("keyBox").textContent = key; $("keyBox").hidden = false; }
+    else { $("sentTxt").textContent = "We could not email the key" + (why ? " (reason: " + why + ")" : "") + ". Here it is, please save it:"; $("keyBox").textContent = key; $("keyBox").hidden = false; }
 };
 </script></body></html>
